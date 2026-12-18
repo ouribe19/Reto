@@ -1,0 +1,998 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador de colisión entre transportadores</title>
+
+<style>
+:root {
+  --fondo:#101827;
+  --panel:#1b293c;
+  --panel2:#22334a;
+  --texto:#edf4ff;
+  --suave:#a8b7cb;
+  --azul:#55a8ff;
+  --naranja:#ffad55;
+  --verde:#54d6a0;
+  --rojo:#ff7474;
+  --borde:#34465e;
+}
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  background:var(--fondo);
+  color:var(--texto);
+  font-family:Arial,sans-serif;
+}
+
+main {
+  max-width:1200px;
+  margin:auto;
+  padding:24px;
+}
+
+h1 { margin:0 0 8px; font-size:28px; }
+h2 { margin:0 0 16px; font-size:19px; }
+h3 { margin:0 0 10px; font-size:15px; }
+
+p {
+  color:var(--suave);
+  line-height:1.5;
+}
+
+.header { margin-bottom:22px; }
+
+.grid {
+  display:grid;
+  grid-template-columns:300px 1fr;
+  gap:18px;
+}
+
+.panel {
+  background:var(--panel);
+  border:1px solid var(--borde);
+  border-radius:14px;
+  padding:18px;
+  margin-bottom:18px;
+}
+
+.controls label {
+  display:block;
+  font-size:13px;
+  color:var(--suave);
+  margin:14px 0 6px;
+}
+
+input[type=number] {
+  width:100%;
+  padding:10px;
+  background:var(--panel2);
+  color:white;
+  border:1px solid var(--borde);
+  border-radius:7px;
+  font-size:15px;
+}
+
+input[type=range] {
+  width:100%;
+  accent-color:var(--azul);
+}
+
+.valor {
+  color:var(--azul);
+  font-weight:bold;
+  float:right;
+}
+
+button {
+  border:0;
+  border-radius:8px;
+  padding:10px 14px;
+  font-weight:bold;
+  cursor:pointer;
+  background:var(--azul);
+  color:#071322;
+}
+
+button.secundario {
+  background:var(--panel2);
+  color:var(--texto);
+  border:1px solid var(--borde);
+}
+
+button:disabled {
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+.botones {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-top:18px;
+}
+
+.simulacion {
+  background:linear-gradient(180deg,#17283d,#101a2a);
+  border-radius:12px;
+  padding:18px;
+  overflow:hidden;
+}
+
+canvas {
+  display:block;
+  width:100%;
+  height:260px;
+}
+
+.estado {
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  color:var(--suave);
+  font-size:13px;
+  margin-top:8px;
+}
+
+.metricas {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+  margin-top:16px;
+}
+
+.metrica {
+  background:var(--panel2);
+  padding:13px;
+  border-radius:9px;
+}
+
+.metrica small {
+  color:var(--suave);
+  display:block;
+  margin-bottom:7px;
+}
+
+.metrica strong { font-size:20px; }
+
+.azul { color:var(--azul); }
+.naranja { color:var(--naranja); }
+.verde { color:var(--verde); }
+
+.resultados {
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:18px;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+
+td,th {
+  padding:10px 7px;
+  border-bottom:1px solid var(--borde);
+  text-align:left;
+}
+
+th {
+  color:var(--suave);
+  font-weight:normal;
+}
+
+td:last-child,th:last-child { text-align:right; }
+
+canvas.grafica { height:220px; }
+
+.escenarios {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+
+.nota {
+  font-size:12px;
+  color:var(--suave);
+  margin-top:12px;
+}
+
+.error {
+  color:var(--rojo);
+  font-size:13px;
+  margin-top:10px;
+}
+
+@media(max-width:800px) {
+  .grid { grid-template-columns:1fr; }
+  .resultados { grid-template-columns:1fr; }
+  .metricas { grid-template-columns:1fr; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header class="header">
+  <h1>Transferencia entre transportadores</h1>
+  <p>
+    Simulador interactivo de una colisión unidimensional.
+    Modifica los valores iniciales, reproduce la colisión y observa
+    cómo cambian el momento lineal y la energía cinética.
+  </p>
+</header>
+
+<div class="grid">
+
+<aside>
+
+<section class="panel controls">
+  <h2>Datos del sistema</h2>
+
+  <label>Masa del transportador A <span class="valor">kg</span></label>
+  <input id="m1" type="number" min="0.1" step="0.1" value="40">
+
+  <label>Masa del transportador B <span class="valor">kg</span></label>
+  <input id="m2" type="number" min="0.1" step="0.1" value="20">
+
+  <label>Velocidad inicial del transportador A <span class="valor">m/s</span></label>
+  <input id="u1" type="number" step="0.1" value="3">
+
+  <label>Velocidad inicial del transportador B <span class="valor">m/s</span></label>
+  <input id="u2" type="number" step="0.1" value="0">
+
+  <label>Coeficiente de restitución <span id="eLabel" class="valor">0.50</span></label>
+  <input id="e" type="range" min="0" max="1" step="0.01" value="0.5">
+
+  <label>Posición inicial del transportador A <span class="valor">m</span></label>
+  <input id="x1" type="number" step="0.1" value="0">
+
+  <label>Posición inicial del transportador B <span class="valor">m</span></label>
+  <input id="x2" type="number" step="0.1" value="2">
+
+  <label>Duración de la colisión <span class="valor">segundos</span></label>
+  <input id="dt" type="number" min="0.001" step="0.01" value="0.2">
+
+  <div class="nota ayuda">
+    Las posiciones iniciales se utilizan para calcular la posición del centro de masa.
+    La duración se utiliza para estimar la fuerza promedio.
+  </div>
+
+  <div class="botones">
+    <button onclick="actualizarModelo()">Calcular</button>
+    <button class="secundario" onclick="restaurarValores()">Restablecer valores</button>
+  </div>
+
+  <div id="error" class="error"></div>
+</section>
+
+<section class="panel">
+  <h3>Comparación de escenarios</h3>
+  <p>Selecciona un tipo de colisión para actualizar la simulación.</p>
+
+  <div class="escenarios">
+    <button class="secundario" onclick="establecerEscenario(0)">e = 0</button>
+    <button class="secundario" onclick="establecerEscenario(.5)">e = 0.5</button>
+    <button class="secundario" onclick="establecerEscenario(1)">e = 1</button>
+  </div>
+
+  <div class="nota">
+    e = 0: colisión perfectamente inelástica.<br>
+    e = 1: colisión perfectamente elástica.
+  </div>
+</section>
+
+</aside>
+
+<div>
+
+<section class="panel">
+  <h2>Simulación interactiva de la colisión</h2>
+
+  <div class="simulacion">
+    <canvas id="scene" width="900" height="260"></canvas>
+
+    <div class="estado">
+      <span id="simStatus">Listo para iniciar la simulación</span>
+      <span id="timeDisplay">Tiempo: 0.00 s</span>
+    </div>
+
+    <div class="botones">
+      <button onclick="reproducirSimulacion()">▶ Reproducir</button>
+      <button class="secundario" onclick="pausarSimulacion()">Ⅱ Pausar</button>
+      <button class="secundario" onclick="reiniciarSimulacion()">↺ Reiniciar</button>
+      <button class="secundario" onclick="repetirSimulacion()">⟲ Repetir</button>
+    </div>
+
+    <div class="nota">
+      Representación esquemática, no a escala.
+      La animación utiliza las velocidades calculadas y representa
+      el acercamiento, la colisión y la separación de los transportadores.
+    </div>
+  </div>
+
+  <div class="metricas">
+    <div class="metrica">
+      <small>Velocidad final del transportador A</small>
+      <strong class="azul" id="v1">1.50 m/s</strong>
+    </div>
+
+    <div class="metrica">
+      <small>Velocidad final del transportador B</small>
+      <strong class="naranja" id="v2">3.00 m/s</strong>
+    </div>
+
+    <div class="metrica">
+      <small>Velocidad del centro de masa</small>
+      <strong class="verde" id="vcm">2.00 m/s</strong>
+    </div>
+    <div class="metrica">
+      <small>Posición inicial del centro de masa</small>
+      <strong class="verde" id="xcm">0.67 m</strong>
+    </div>
+  </div>
+</section>
+
+<div class="resultados">
+
+<section class="panel">
+  <h2>Resultados de la colisión</h2>
+  <table>
+    <tbody>
+      <tr><td>Momento lineal inicial</td><td id="pInitial">120 kg·m/s</td></tr>
+      <tr><td>Momento lineal final</td><td id="pFinal">120 kg·m/s</td></tr>
+      <tr><td>Impulso sobre A</td><td id="j1">-60 N·s</td></tr>
+      <tr><td>Impulso sobre B</td><td id="j2">60 N·s</td></tr>
+      <tr><td>Fuerza promedio sobre A</td><td id="f1">-300 N</td></tr>
+      <tr><td>Fuerza promedio sobre B</td><td id="f2">300 N</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>Energía cinética</h2>
+  <table>
+    <tbody>
+      <tr><td>Energía cinética inicial</td><td id="ki">180 J</td></tr>
+      <tr><td>Energía cinética final</td><td id="kf">135 J</td></tr>
+      <tr><td>Energía transformada</td><td id="loss">45 J</td></tr>
+      <tr><td>Porcentaje de energía transformada</td><td id="lossPct">25%</td></tr>
+    </tbody>
+  </table>
+</section>
+
+</div>
+
+<section class="panel">
+  <h2>Comparación de velocidades</h2>
+  <canvas class="grafica" id="velocityChart" width="900" height="220"></canvas>
+  <p class="nota">
+    Velocidades finales de ambos transportadores según el coeficiente
+    de restitución, desde 0 hasta 1.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>Transformación de energía</h2>
+  <canvas class="grafica" id="energyChart" width="900" height="220"></canvas>
+  <p class="nota">
+    La gráfica muestra la cantidad de energía cinética inicial
+    que se transforma durante la colisión.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>Tabla de comparación de escenarios</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Escenario</th>
+        <th>Velocidad final A</th>
+        <th>Velocidad final B</th>
+        <th>Velocidad relativa posterior</th>
+        <th>Energía transformada</th>
+      </tr>
+    </thead>
+    <tbody id="scenarioRows"></tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>Evaluación y decisión de ingeniería</h2>
+  <p>
+    Define las condiciones mínimas para considerar adecuada la transferencia.
+    El simulador buscará el mayor coeficiente de restitución que cumpla ambas
+    condiciones, para favorecer la velocidad de B sin exceder el límite de
+    separación relativa.
+  </p>
+  <div class="resultados">
+    <div>
+      <label for="vMinB">Velocidad mínima requerida para B (m/s)</label>
+      <input id="vMinB" type="number" min="0" step="0.1" value="2.5">
+    </div>
+    <div>
+      <label for="vRelMax">Velocidad relativa máxima permitida después del impacto (m/s)</label>
+      <input id="vRelMax" type="number" min="0" step="0.1" value="2">
+    </div>
+  </div>
+  <div class="botones">
+    <button onclick="evaluarDecision()">Evaluar condiciones óptimas</button>
+  </div>
+  <div id="decision" class="decision" aria-live="polite">
+    <strong>Decisión pendiente</strong>
+    <p>Presiona «Evaluar condiciones óptimas» para encontrar el escenario que cumple los límites establecidos.</p>
+  </div>
+  <p class="nota">
+    Los límites iniciales (2.5 m/s y 2.0 m/s) son criterios de diseño ilustrativos,
+    no datos experimentales. Deben justificarse o ajustarse según las necesidades
+    del sistema real. La optimización selecciona el mayor e factible en pasos de 0.01.
+  </p>
+</section>
+
+</div>
+</div>
+
+<section class="panel">
+  <h2>Modelo matemático</h2>
+
+  <p><strong>Conservación del momento lineal:</strong></p>
+  <p>m₁u₁ + m₂u₂ = m₁v₁ + m₂v₂</p>
+
+  <p><strong>Coeficiente de restitución:</strong></p>
+  <p>e = (v₂ − v₁) / (u₁ − u₂)</p>
+
+  <p><strong>Velocidades finales:</strong></p>
+  <p>v₁ = [m₁u₁ + m₂u₂ − m₂e(u₁ − u₂)] / (m₁ + m₂)</p>
+  <p>v₂ = [m₁u₁ + m₂u₂ + m₁e(u₁ − u₂)] / (m₁ + m₂)</p>
+
+  <p><strong>Energía transformada:</strong></p>
+  <p>ΔK = Kᵢ − Kf</p>
+
+  <p><strong>Impulso:</strong> J = m(v − u)</p>
+
+  <p><strong>Fuerza promedio:</strong> F = J / Δt</p>
+
+  <p><strong>Velocidad del centro de masa:</strong></p>
+  <p>VCM = (m₁u₁ + m₂u₂) / (m₁ + m₂)</p>
+
+  <p><strong>Posición inicial del centro de masa:</strong></p>
+  <p>xCM = (m₁x₁ + m₂x₂) / (m₁ + m₂)</p>
+
+  <p><strong>Criterio de decisión:</strong></p>
+  <p>Se selecciona el mayor coeficiente e que cumpla v₂ ≥ velocidad mínima requerida y |v₂ − v₁| ≤ velocidad relativa máxima permitida.</p>
+
+  <p class="nota">
+    La fuerza promedio se estima utilizando la duración editable de
+    la colisión. El modelo supone una colisión unidimensional entre
+    dos transportadores, sin impulso externo horizontal significativo
+    durante el impacto. La energía cinética transformada representa
+    la energía convertida en deformación, calor, sonido y otras formas
+    de energía no mecánica.
+  </p>
+</section>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let modelo = null;
+let idAnimacion = null;
+let reproduciendo = false;
+let tiempoTranscurrido = 0;
+let ultimoFotograma = 0;
+let fase = "listo";
+let posiciones = {a:0,b:0};
+let tiempoColision = 0;
+
+const canvas = $("scene");
+const ctx = canvas.getContext("2d");
+
+function leerDatos() {
+  return {
+    m1:Number($("m1").value),
+    m2:Number($("m2").value),
+    u1:Number($("u1").value),
+    u2:Number($("u2").value),
+    e:Number($("e").value),
+    x1:Number($("x1").value),
+    x2:Number($("x2").value),
+    dt:Number($("dt").value)
+  };
+}
+
+function calcular() {
+  const x = leerDatos();
+
+  if (![x.m1,x.m2,x.u1,x.u2,x.e,x.dt].every(Number.isFinite) ||
+      x.m1<=0 || x.m2<=0 || x.dt<=0 ||
+      x.e<0 || x.e>1 || x.u1<=x.u2) {
+    throw new Error(
+      "Introduce masas y duración positivas, un coeficiente entre 0 y 1 y asegúrate de que A se mueva más rápido que B."
+    );
+  }
+
+  const total=x.m1+x.m2;
+  const relativa=x.u1-x.u2;
+  const momento=x.m1*x.u1+x.m2*x.u2;
+
+  const v1=(momento-x.m2*x.e*relativa)/total;
+  const v2=(momento+x.m1*x.e*relativa)/total;
+
+  const ki=.5*x.m1*x.u1**2+.5*x.m2*x.u2**2;
+  const kf=.5*x.m1*v1**2+.5*x.m2*v2**2;
+  const perdida=Math.max(0,ki-kf);
+
+  const j1=x.m1*(v1-x.u1);
+  const j2=x.m2*(v2-x.u2);
+
+  return {
+    ...x,total,momento,v1,v2,ki,kf,perdida,
+    porcentaje:ki?perdida/ki*100:0,
+    j1,j2,f1:j1/x.dt,f2:j2/x.dt,
+    vcm:momento/total
+  };
+}
+
+function formato(n,d=2) {
+  return Number(n).toFixed(d);
+}
+
+function actualizarModelo() {
+  try {
+    const nuevo=calcular();
+    modelo=nuevo;
+
+    $("error").textContent="";
+    $("eLabel").textContent=formato(modelo.e);
+
+    $("v1").textContent=formato(modelo.v1)+" m/s";
+    $("v2").textContent=formato(modelo.v2)+" m/s";
+    $("vcm").textContent=formato(modelo.vcm)+" m/s";
+    $("xcm").textContent=formato(modelo.xcm)+" m";
+
+    $("pInitial").textContent=formato(modelo.momento)+" kg·m/s";
+    $("pFinal").textContent=formato(
+      modelo.m1*modelo.v1+modelo.m2*modelo.v2
+    )+" kg·m/s";
+
+    $("j1").textContent=formato(modelo.j1)+" N·s";
+    $("j2").textContent=formato(modelo.j2)+" N·s";
+
+    $("f1").textContent=formato(modelo.f1)+" N";
+    $("f2").textContent=formato(modelo.f2)+" N";
+
+    $("ki").textContent=formato(modelo.ki)+" J";
+    $("kf").textContent=formato(modelo.kf)+" J";
+    $("loss").textContent=formato(modelo.perdida)+" J";
+    $("lossPct").textContent=formato(modelo.porcentaje)+"%";
+
+    dibujarGraficas();
+    dibujarEscenarios();
+    reiniciarSimulacion();
+
+  } catch(err) {
+    $("error").textContent=err.message;
+  }
+}
+
+function dibujarEscenarios() {
+  const valores=[0,.25,.5,.75,1];
+
+  $("scenarioRows").innerHTML=valores.map(e=>{
+    const relativa=modelo.u1-modelo.u2;
+
+    const a=(modelo.momento-modelo.m2*e*relativa)/modelo.total;
+    const b=(modelo.momento+modelo.m1*e*relativa)/modelo.total;
+
+    const energia=.5*modelo.m1*a*a+.5*modelo.m2*b*b;
+    const perdida=Math.max(0,modelo.ki-energia);
+
+    return `<tr>
+      <td>e = ${e.toFixed(2)}</td>
+      <td>${formato(a)} m/s</td>
+      <td>${formato(b)} m/s</td>
+      <td>${formato(Math.abs(b-a))} m/s</td>
+      <td>${formato(perdida)} J</td>
+    </tr>`;
+  }).join("");
+}
+
+function dibujarGrafica(id,series,maxY,etiqueta) {
+  const c=$(id);
+  const g=c.getContext("2d");
+
+  const w=c.width,h=c.height;
+  g.clearRect(0,0,w,h);
+
+  const L=55,R=20,T=15,B=38;
+  const pw=w-L-R;
+  const ph=h-T-B;
+
+  g.font="12px Arial";
+  g.fillStyle="#a8b7cb";
+  g.strokeStyle="#40536b";
+
+  for(let i=0;i<=4;i++) {
+    const y=T+ph*i/4;
+    g.beginPath();
+    g.moveTo(L,y);
+    g.lineTo(w-R,y);
+    g.stroke();
+    g.fillText(formato(maxY*(1-i/4),1),8,y+4);
+  }
+
+  for(let i=0;i<=4;i++) {
+    const x=L+pw*i/4;
+    g.fillText((i/4).toFixed(2),x-10,h-12);
+  }
+
+  g.fillText(etiqueta,L,11);
+
+  series.forEach(s=>{
+    g.strokeStyle=s.color;
+    g.lineWidth=3;
+    g.beginPath();
+
+    s.valores.forEach((v,i)=>{
+      const x=L+pw*i/(s.valores.length-1);
+      const y=T+ph*(1-v/maxY);
+
+      if(i===0)g.moveTo(x,y);
+      else g.lineTo(x,y);
+    });
+
+    g.stroke();
+    g.fillStyle=s.color;
+    g.fillText(s.nombre,L+12+s.offset,T+12);
+  });
+}
+
+function dibujarGraficas() {
+  const A=[],B=[],E=[];
+
+  for(let i=0;i<=20;i++) {
+    const e=i/20;
+    const relativa=modelo.u1-modelo.u2;
+
+    const a=(modelo.momento-modelo.m2*e*relativa)/modelo.total;
+    const b=(modelo.momento+modelo.m1*e*relativa)/modelo.total;
+
+    const energia=.5*modelo.m1*a*a+.5*modelo.m2*b*b;
+
+    A.push(a);
+    B.push(b);
+    E.push(Math.max(0,modelo.ki-energia));
+  }
+
+  const vmax=Math.max(1,...A,...B)*1.15;
+  const emax=Math.max(1,...E)*1.15;
+
+  dibujarGrafica("velocityChart",[
+    {nombre:"Transportador A",valores:A,color:"#55a8ff",offset:0},
+    {nombre:"Transportador B",valores:B,color:"#ffad55",offset:120}
+  ],vmax,"Velocidad (m/s)");
+
+  dibujarGrafica("energyChart",[
+    {nombre:"Energía transformada",valores:E,color:"#54d6a0",offset:0}
+  ],emax,"Energía (J)");
+}
+
+function evaluarDecision() {
+  if(!modelo) return;
+
+  const vMin=Number($("vMinB").value);
+  const vRelMax=Number($("vRelMax").value);
+  const panel=$("decision");
+
+  if(!Number.isFinite(vMin) || !Number.isFinite(vRelMax) || vMin<0 || vRelMax<0) {
+    panel.innerHTML="<strong>Datos no válidos</strong><p>Introduce límites iguales o mayores que cero.</p>";
+    return;
+  }
+
+  let mejor=null;
+  for(let i=0;i<=100;i++) {
+    const e=i/100;
+    const relativa=modelo.u1-modelo.u2;
+    const a=(modelo.momento-modelo.m2*e*relativa)/modelo.total;
+    const b=(modelo.momento+modelo.m1*e*relativa)/modelo.total;
+    const velocidadRelativa=Math.abs(b-a);
+    const energiaFinal=.5*modelo.m1*a*a+.5*modelo.m2*b*b;
+    const energiaTransformada=Math.max(0,modelo.ki-energiaFinal);
+
+    if(b>=vMin && velocidadRelativa<=vRelMax) {
+      if(!mejor || b>mejor.b) {
+        mejor={e,a,b,velocidadRelativa,energiaTransformada};
+      }
+    }
+  }
+
+  if(!mejor) {
+    panel.innerHTML="<strong>No se encontró un escenario factible.</strong><p>Con los límites actuales, ningún valor de e entre 0 y 1 cumple simultáneamente la velocidad mínima de B y la velocidad relativa máxima. Ajusta los criterios de diseño.</p>";
+    return;
+  }
+
+  $("e").value=mejor.e;
+  actualizarModelo();
+
+  panel.innerHTML=`
+    <strong>Escenario recomendado: e = ${formato(mejor.e,2)}</strong>
+    <p>Este es el mayor coeficiente de restitución, en incrementos de 0.01, que cumple los criterios establecidos. Se favorece la velocidad de transferencia sin superar el límite de separación relativa.</p>
+    <div class="decision-grid">
+      <div class="metrica"><small>Velocidad final de B</small><strong>${formato(mejor.b)} m/s</strong></div>
+      <div class="metrica"><small>Velocidad relativa posterior</small><strong>${formato(mejor.velocidadRelativa)} m/s</strong></div>
+      <div class="metrica"><small>Energía transformada</small><strong>${formato(mejor.energiaTransformada)} J</strong></div>
+    </div>
+    <p class="nota">Criterios aplicados: v₂ ≥ ${formato(vMin)} m/s y |v₂ − v₁| ≤ ${formato(vRelMax)} m/s. La recomendación depende de estos límites de diseño.</p>
+  `;
+}
+
+function establecerEscenario(e) {
+  $("e").value=e;
+  actualizarModelo();
+}
+
+function restaurarValores() {
+  $("m1").value=40;
+  $("m2").value=20;
+  $("u1").value=3;
+  $("u2").value=0;
+  $("e").value=.5;
+  $("x1").value=0;
+  $("x2").value=2;
+  $("dt").value=.2;
+  $("vMinB").value=2.5;
+  $("vRelMax").value=2;
+  $("decision").innerHTML="<strong>Decisión pendiente</strong><p>Presiona «Evaluar condiciones óptimas» para encontrar el escenario que cumple los límites establecidos.</p>";
+  actualizarModelo();
+}
+
+function ajustarCanvas() {
+  const ratio=window.devicePixelRatio||1;
+  const rect=canvas.getBoundingClientRect();
+
+  canvas.width=Math.round(rect.width*ratio);
+  canvas.height=Math.round(rect.height*ratio);
+
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  dibujarEscena();
+}
+
+function dibujarTransportador(x,y,color,etiqueta,masa) {
+  const ancho=70,alto=42;
+
+  ctx.fillStyle=color;
+  ctx.fillRect(x-ancho/2,y-alto/2,ancho,alto);
+
+  ctx.fillStyle="#101827";
+  ctx.fillRect(x-ancho/2+9,y-alto/2+9,ancho-18,8);
+
+  ctx.fillStyle="#0c1420";
+
+  ctx.beginPath();
+  ctx.arc(x-20,y+alto/2,8,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(x+20,y+alto/2,8,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="#edf4ff";
+  ctx.font="bold 13px Arial";
+  ctx.textAlign="center";
+  ctx.fillText(etiqueta,x,y-4);
+
+  ctx.font="11px Arial";
+  ctx.fillText(masa+" kg",x,y+12);
+}
+
+function dibujarFlecha(x,y,velocidad,color) {
+  if(Math.abs(velocidad)<.005)return;
+
+  const longitud=Math.min(75,Math.abs(velocidad)*22);
+  const direccion=Math.sign(velocidad);
+  const extremo=x+direccion*longitud;
+
+  ctx.strokeStyle=color;
+  ctx.fillStyle=color;
+  ctx.lineWidth=3;
+
+  ctx.beginPath();
+  ctx.moveTo(x,y);
+  ctx.lineTo(extremo,y);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(extremo,y);
+  ctx.lineTo(extremo-direccion*10,y-6);
+  ctx.lineTo(extremo-direccion*10,y+6);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function dibujarEscena() {
+  if(!modelo)return;
+
+  const w=canvas.clientWidth||900;
+  const h=canvas.clientHeight||260;
+
+  ctx.clearRect(0,0,w,h);
+
+  const suelo=h-50;
+
+  ctx.strokeStyle="#53677e";
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.moveTo(15,suelo);
+  ctx.lineTo(w-15,suelo);
+  ctx.stroke();
+
+  for(let x=20;x<w;x+=28) {
+    ctx.strokeStyle="#34465e";
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(x,suelo);
+    ctx.lineTo(x-10,suelo+10);
+    ctx.stroke();
+  }
+
+  const centroY=suelo-45;
+  const ax=posiciones.a*w;
+  const bx=posiciones.b*w;
+
+  dibujarTransportador(ax,centroY,"#318de2","A",formato(modelo.m1,0));
+  dibujarTransportador(bx,centroY,"#e99a42","B",formato(modelo.m2,0));
+
+  if(fase==="listo") {
+    dibujarFlecha(ax,centroY-38,modelo.u1,"#55a8ff");
+    dibujarFlecha(bx,centroY-38,modelo.u2,"#ffad55");
+  } else if(fase==="finalizado") {
+    dibujarFlecha(ax,centroY-38,modelo.v1,"#55a8ff");
+    dibujarFlecha(bx,centroY-38,modelo.v2,"#ffad55");
+  }
+
+  ctx.fillStyle="#a8b7cb";
+  ctx.font="12px Arial";
+  ctx.textAlign="left";
+
+  ctx.fillText("Dirección del movimiento →",15,20);
+  ctx.fillText(
+    "Velocidad del centro de masa: "+formato(modelo.vcm)+" m/s",
+    15,40
+  );
+  ctx.fillText(
+    "Coeficiente de restitución: "+formato(modelo.e),
+    15,60
+  );
+}
+
+function establecerEstado(texto) {
+  $("simStatus").textContent=texto;
+}
+
+function reiniciarSimulacion() {
+  pausarSimulacion();
+
+  tiempoTranscurrido=0;
+  fase="listo";
+  tiempoColision=0;
+  posiciones={a:.18,b:.65};
+
+  $("timeDisplay").textContent="Tiempo: 0.00 s";
+  establecerEstado("Listo para iniciar la simulación");
+
+  dibujarEscena();
+}
+
+function reproducirSimulacion() {
+  if(!modelo)return;
+
+  if(fase==="finalizado")reiniciarSimulacion();
+  if(reproduciendo)return;
+
+  reproduciendo=true;
+  ultimoFotograma=0;
+
+  establecerEstado("Simulación en ejecución");
+
+  idAnimacion=requestAnimationFrame(actualizarAnimacion);
+}
+
+function pausarSimulacion() {
+  reproduciendo=false;
+
+  if(idAnimacion)cancelAnimationFrame(idAnimacion);
+  idAnimacion=null;
+
+  if(fase!=="finalizado" && fase!=="listo") {
+    establecerEstado("Simulación pausada");
+  }
+}
+
+function repetirSimulacion() {
+  reiniciarSimulacion();
+  reproducirSimulacion();
+}
+
+function actualizarAnimacion(marcaTiempo) {
+  if(!reproduciendo)return;
+
+  if(!ultimoFotograma)ultimoFotograma=marcaTiempo;
+
+  const delta=Math.min((marcaTiempo-ultimoFotograma)/1000,.04);
+  ultimoFotograma=marcaTiempo;
+
+  tiempoTranscurrido+=delta;
+
+  const w=canvas.clientWidth||900;
+  const distancia=(.65-.18)-90/w;
+  const velocidadRelativa=modelo.u1-modelo.u2;
+
+  const tiempoImpacto=Math.max(
+    .5,
+    Math.min(3,distancia*w/Math.max(velocidadRelativa*28,1))
+  );
+
+  if(tiempoTranscurrido<tiempoImpacto) {
+    const progreso=tiempoTranscurrido/tiempoImpacto;
+
+    posiciones.a=.18+(.65-90/w-.18)*progreso;
+    posiciones.b=.65;
+
+    fase="aproximacion";
+  } else {
+    if(fase!=="finalizado") {
+      tiempoColision=tiempoTranscurrido;
+      fase="despues";
+      establecerEstado("Colisión completada: los transportadores se separan");
+    }
+
+    const tiempoDespues=tiempoTranscurrido-tiempoColision;
+    const escalaVelocidad=.014;
+
+    posiciones.a=.65-45/w+modelo.v1*tiempoDespues*escalaVelocidad;
+    posiciones.b=.65+45/w+modelo.v2*tiempoDespues*escalaVelocidad;
+
+    posiciones.a=Math.max(.05,Math.min(.95,posiciones.a));
+    posiciones.b=Math.max(.05,Math.min(.95,posiciones.b));
+  }
+
+  $("timeDisplay").textContent=
+    "Tiempo: "+formato(tiempoTranscurrido)+" s";
+
+  dibujarEscena();
+
+  if(tiempoTranscurrido>tiempoImpacto+3.5) {
+    pausarSimulacion();
+    fase="finalizado";
+    establecerEstado("Simulación finalizada");
+    dibujarEscena();
+    return;
+  }
+
+  idAnimacion=requestAnimationFrame(actualizarAnimacion);
+}
+
+$("e").addEventListener("input",()=>{
+  $("eLabel").textContent=formato(Number($("e").value));
+});
+
+["m1","m2","u1","u2","e","x1","x2","dt"].forEach(id=>{
+  $(id).addEventListener("change",actualizarModelo);
+});
+
+window.addEventListener("resize",ajustarCanvas);
+
+actualizarModelo();
+ajustarCanvas();
+</script>
+
+</body>
+</html>
